@@ -86,13 +86,17 @@ jobs:
         run: node .github/scripts/set-version.mjs "$VERSION"
 
       # 本机自签名证书（可选）：有 MACOS_SIGN_P12_BASE64 时用固定身份签名，DR 不变，TCC 授权更新后还在
-      - name: Import signing identity
-        if: ${{ secrets.MACOS_SIGN_P12_BASE64 != '' }}
+      # （secrets 不能用在 if 里，所以把判断放进脚本）
+      - name: Signing identity
         env:
           P12: ${{ secrets.MACOS_SIGN_P12_BASE64 }}
           P12_PASS: ${{ secrets.MACOS_SIGN_P12_PASSWORD }}
           IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY || 'wangjie-mac Code Signing' }}
         run: |
+          if [ -z "$P12" ]; then
+            echo "::warning::Secret MACOS_SIGN_P12_BASE64 is not set: the app is ad-hoc signed, so macOS asks for permissions again after every update"
+            exit 0
+          fi
           keychain="$RUNNER_TEMP/airhand-sign.keychain-db"
           keychain_pass="$(uuidgen)"
           printf '%s' "$P12" | base64 -D > "$RUNNER_TEMP/sign.p12"
@@ -101,7 +105,7 @@ jobs:
           security unlock-keychain -p "$keychain_pass" "$keychain"
           security import "$RUNNER_TEMP/sign.p12" -k "$keychain" -P "$P12_PASS" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_pass" "$keychain"
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security list-keychains -d user -s "$keychain"
           rm -f "$RUNNER_TEMP/sign.p12"
           echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
 
@@ -277,7 +281,7 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          sha256sum * > SHA256SUMS.txt
+          sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Release notes
