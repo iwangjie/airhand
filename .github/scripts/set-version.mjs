@@ -2,15 +2,16 @@
 //
 //   node .github/scripts/set-version.mjs 0.4.0-rc.1
 //
-// 版本号只能是 X.Y.Z 或 X.Y.Z-rc.N：Android 的 versionCode 由它算出（见 android/app/build.gradle.kts 的 appVersionCode）。
+// 版本号只能是 X.Y.Z、X.Y.Z-rc.N（正式发布）或 X.Y.Z-dev.N（自己的 CI 开发构建，见 .github/workflows/dev.yml）：
+// Android 的 versionCode 由它算出（见 android/app/build.gradle.kts 的 appVersionCode）。
 // iOS 的 MARKETING_VERSION 只写数字部分（CFBundleShortVersionString 必须是 X.Y.Z），完整版本另外写进 AIRHAND_VERSION
-// （检查更新时和发布比较）；其余各端写完整版本（含 -rc.N）。
+// （检查更新时和发布比较）；其余各端写完整版本（含 -rc.N / -dev.N）。
 import { readFileSync, writeFileSync } from "node:fs";
 
 const version = process.argv[2] ?? "";
-const m = /^(\d+)\.(\d+)\.(\d+)(?:-rc\.\d+)?$/.exec(version);
+const m = /^(\d+)\.(\d+)\.(\d+)(?:-(?:rc|dev)\.\d+)?$/.exec(version);
 if (!m) {
-  console.error(`expected X.Y.Z or X.Y.Z-rc.N (e.g. 0.4.0, 0.4.0-rc.1), got "${version}"`);
+  console.error(`expected X.Y.Z, X.Y.Z-rc.N or X.Y.Z-dev.N (e.g. 0.4.0, 0.4.0-rc.1, 0.4.0-dev.3), got "${version}"`);
   process.exit(1);
 }
 const base = `${m[1]}.${m[2]}.${m[3]}`;

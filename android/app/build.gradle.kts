@@ -7,20 +7,31 @@ plugins {
 val appVersion = "0.4.3"
 
 /**
- * versionCode 由版本号算出：主版本 × 1000000 + 次版本 × 10000 + 修订号 × 100 + 后缀（rc.N → N，正式版 → 99）。
+ * versionCode 由版本号算出：正式版 / rc 是 主版本 × 1000000 + 次版本 × 10000 + 修订号 × 100 + 后缀（rc.N → N，正式版 → 99）。
  * 例：0.4.0-rc.1 → 40001，0.4.0 → 40099，0.4.1 → 40199。只增不减，rc 总比同版本的正式版小，
- * 装了 rc 的设备可以直接升级到正式版；不用手动维护，同一个版本号算出来的总是同一个值
+ * 装了 rc 的设备可以直接升级到正式版；不用手动维护，同一个版本号算出来的总是同一个值。
+ *
+ * `X.Y.Z-dev.N`（自己的 CI 开发构建，见 .github/workflows/dev.yml）单独一段更大的数值空间：
+ * 主版本 × 100000000 + 次版本 × 1000000 + 修订号 × 10000 + N，每次运行 N 都变大，装得上新构建，
+ * 也不会和正式版 / rc 的版本码冲突。
  */
 val appVersionCode: Int = run {
-    val m = requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?""").matchEntire(appVersion)) {
-        "appVersion must be X.Y.Z or X.Y.Z-rc.N, got $appVersion"
+    val m = requireNotNull(Regex("""(\d+)\.(\d+)\.(\d+)(?:-(rc|dev)\.(\d+))?""").matchEntire(appVersion)) {
+        "appVersion must be X.Y.Z, X.Y.Z-rc.N or X.Y.Z-dev.N, got $appVersion"
     }
-    val (major, minor, patch, rc) = m.destructured
-    val suffix = if (rc.isEmpty()) 99 else rc.toInt()
-    require(minor.toInt() <= 99 && patch.toInt() <= 99 && (rc.isEmpty() || suffix in 1..98)) {
-        "appVersion $appVersion is out of range for versionCode: minor and patch go up to 99, rc.N from 1 to 98"
+    val (major, minor, patch, kind, n) = m.destructured
+    require(minor.toInt() <= 99 && patch.toInt() <= 99) {
+        "appVersion $appVersion is out of range for versionCode: minor and patch go up to 99"
     }
-    major.toInt() * 1_000_000 + minor.toInt() * 10_000 + patch.toInt() * 100 + suffix
+    if (kind == "dev") {
+        val run = n.toInt()
+        require(run in 1..9999) { "dev.N must be 1..9999, got $appVersion" }
+        major.toInt() * 100_000_000 + minor.toInt() * 1_000_000 + patch.toInt() * 10_000 + run
+    } else {
+        val suffix = if (kind.isEmpty()) 99 else n.toInt()
+        require(kind.isEmpty() || suffix in 1..98) { "rc.N must be 1..98, got $appVersion" }
+        major.toInt() * 1_000_000 + minor.toInt() * 10_000 + patch.toInt() * 100 + suffix
+    }
 }
 
 /** 构建参数：先找 Gradle 属性（-Pairhand.server=...），再找环境变量（AIRHAND_SERVER） */
