@@ -17,7 +17,7 @@
 //!   * Windows：程序所在目录（安装目录）。为所有用户安装时文件由系统服务里的被控端维护（见 [`crate::winsvc`]），
 //!     托盘进程没有写权限，控制台保存设备时经命名管道交给它写；仅为当前用户安装时（见 `crate::winsvc::user`）
 //!     安装目录在用户自己的目录里，由托盘进程维护；
-//!   * macOS：`~/Library/Application Support/app.airhand.client/`；Linux：`~/.config/airhand/`。只有本账户能读写（600）。
+//!   * macOS：`~/Library/Application Support/app.airhand.custom/`；Linux：`~/.config/airhand-custom/`。只有本账户能读写（600）。
 //! * 文件由 Airhand 维护，手动修改的内容和注释都会保留；手动改了设置要重新启动 Airhand 才生效。
 //! * 文件不存在时（第一次运行、被删掉了）按默认配置重新生成：启动时检查一次，运行中每隔几秒检查一次（[`keep_file`]），
 //!   控制码、服务器设置、开机自动启动、界面语言、我的设备、记下的服务器指纹从删掉之前的内容接着用，不会丢。
@@ -86,13 +86,16 @@ const fn fingerprint_is_valid(s: &str) -> bool {
 /// 产品版本
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// 产品显示名（定制版和官方安装共存，窗口标题、托盘等用它区分）
+pub const APP_NAME: &str = "Airhand Custom";
+
 /// 配置文件名
 #[cfg_attr(test, allow(dead_code))]
 pub const FILE_NAME: &str = "config.toml";
 
 /// 与 tauri.conf.json 的 `identifier` 相同：macOS 上配置目录以它命名（Apple 的建议）
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub(crate) const BUNDLE_ID: &str = "app.airhand.client";
+pub(crate) const BUNDLE_ID: &str = "app.airhand.custom";
 
 /// 卸载中（见 [`freeze`]）：不再写配置文件，删掉了也不再重新生成
 static FROZEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -292,9 +295,10 @@ impl Settings {
 /// 配置文件的路径：
 /// * Windows：程序所在目录（安装目录）下的 `config.toml`。为所有用户安装时被控端（系统服务）和所有账户共用，
 ///   仅为当前用户安装时只有这个用户用；
-/// * macOS：`~/Library/Application Support/app.airhand.client/config.toml`（Apple 的建议：
+/// * macOS：`~/Library/Application Support/app.airhand.custom/config.toml`（Apple 的建议：
 ///   Application Support 下以 bundle ID 命名的目录）；
-/// * Linux：`$XDG_CONFIG_HOME/airhand/config.toml`，默认 `~/.config/airhand/config.toml`（XDG 基础目录规范）。
+/// * Linux：`$XDG_CONFIG_HOME/airhand-custom/config.toml`，默认 `~/.config/airhand-custom/config.toml`
+///   （定制版与官方安装共存，用单独的目录）。
 ///
 /// 找不到用户目录时（极少见）返回 `None`：这次运行不保存任何东西
 pub fn path() -> Option<PathBuf> {
@@ -309,7 +313,7 @@ pub fn path() -> Option<PathBuf> {
         #[cfg(target_os = "macos")]
         let dir = base.join(BUNDLE_ID);
         #[cfg(not(target_os = "macos"))]
-        let dir = base.join("airhand");
+        let dir = base.join("airhand-custom");
         Some(dir.join(FILE_NAME))
     }
     // 测试默认不读写配置文件（每次都是新的控制码）；测试配置文件本身时在那个测试的线程里指定一个临时路径

@@ -96,8 +96,8 @@ impl Guard {
 
 #[cfg(target_os = "linux")]
 fn socket_name() -> String {
-    // 每个用户一个实例
-    format!("airhand.single-instance.{}", unsafe { libc::getuid() })
+    // 每个用户一个实例（定制版和官方 Airhand 各自单实例，可同时安装）
+    format!("airhand-custom.single-instance.{}", unsafe { libc::getuid() })
 }
 
 #[cfg(target_os = "linux")]
@@ -170,7 +170,7 @@ pub fn acquire(_activate: bool) -> Option<Guard> {
     use objc2_core_foundation::{CFMessagePort, CFString};
 
     // 每个用户一个实例（不同用户的 bootstrap 命名空间本来就是分开的，带上 uid 更保险）
-    let name = CFString::from_str(&format!("app.airhand.single-instance.{}", unsafe {
+    let name = CFString::from_str(&format!("app.airhand.custom.single-instance.{}", unsafe {
         libc::getuid()
     }));
     let running = || CFMessagePort::new_remote(None, Some(&name)).is_some();

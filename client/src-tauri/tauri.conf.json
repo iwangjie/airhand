@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Airhand",
+  "productName": "Airhand Custom",
   "version": "0.5.8",
-  "identifier": "app.airhand.client",
+  "identifier": "app.airhand.custom",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
