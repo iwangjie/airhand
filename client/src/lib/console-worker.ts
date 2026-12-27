@@ -382,6 +382,8 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       chan.sid = m.sid;
       for (const [stream, seq] of chan.unacked) ack(chan, stream, seq);
       chan.unacked.clear();
+      // 原生切换可能比 connect 回复先到；当时要关键帧被 sid 限流跳过，这里补上。
+      if (chan.native || chan.returning) chan.view.requestKeyframe(0);
       return;
     }
   }
@@ -394,7 +396,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     case "nativePrepared":
     case "nativeVideo": {
       const chan = view.chan;
-      if (!chan || chan.sid === null) return;
+      if (!chan) return;
       const screen = view.screens.get(0)!;
       if (m.t === "nativeVideo") {
         if (!m.rect && chan.surface !== m.generation) return;

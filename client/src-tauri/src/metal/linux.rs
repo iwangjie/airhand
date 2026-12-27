@@ -742,8 +742,13 @@ fn build_on_main(
         apply_rect(&fixed, &widget, rect);
 
         let sink_pad = sink.static_pad("sink")?;
-        let stats = shared.clone();
+        // 弱引用：probe 挂在 pipeline 上，强引用会形成 Shared → handle → pipeline → probe → Shared
+        // 的环，旧管线在切格式/重连后既不释放也不停线程。
+        let stats = Arc::downgrade(shared);
         let probe = sink_pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            let Some(stats) = stats.upgrade() else {
+                return gst::PadProbeReturn::Ok;
+            };
             if let Some(buffer) = info.buffer() {
                 if let Some(pts) = buffer.pts() {
                     let seq = pts.nseconds() / PTS_STEP_NS;
