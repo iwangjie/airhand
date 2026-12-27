@@ -162,6 +162,59 @@ pub(super) fn codecs() -> Vec<&'static str> {
     out
 }
 
+mod free_fixed {
+    use gtk::glib;
+    use gtk::subclass::prelude::*;
+
+    pub mod imp {
+        use super::*;
+
+        #[derive(Default)]
+        pub struct FreeFixed;
+
+        #[glib::object_subclass]
+        impl ObjectSubclass for FreeFixed {
+            const NAME: &'static str = "AirhandFreeFixed";
+            type Type = super::FreeFixed;
+            type ParentType = gtk::Fixed;
+        }
+
+        impl ObjectImpl for FreeFixed {}
+
+        impl WidgetImpl for FreeFixed {
+            // 视频控件的尺寸请求是像素矩形，不能当成窗口的最小尺寸向上传播。
+            fn preferred_width(&self) -> (i32, i32) {
+                (0, 0)
+            }
+            fn preferred_width_for_height(&self, _height: i32) -> (i32, i32) {
+                (0, 0)
+            }
+            fn preferred_height(&self) -> (i32, i32) {
+                (0, 0)
+            }
+            fn preferred_height_for_width(&self, _width: i32) -> (i32, i32) {
+                (0, 0)
+            }
+        }
+
+        impl ContainerImpl for FreeFixed {}
+        impl FixedImpl for FreeFixed {}
+    }
+
+    glib::wrapper! {
+        pub struct FreeFixed(ObjectSubclass<imp::FreeFixed>)
+            @extends gtk::Fixed, gtk::Container, gtk::Widget;
+    }
+
+    impl FreeFixed {
+        pub(super) fn new() -> Self {
+            glib::Object::new()
+        }
+    }
+}
+
+use free_fixed::FreeFixed;
+
 struct Layer {
     webview_ptr: usize,
     fixed: gtk::Fixed,
@@ -221,7 +274,7 @@ fn ensure_layer(view: &webkit2gtk::WebView) {
         let backdrop = gtk::EventBox::new();
         backdrop.set_hexpand(true);
         backdrop.set_vexpand(true);
-        let fixed = gtk::Fixed::new();
+        let fixed = FreeFixed::new();
         fixed.set_hexpand(true);
         fixed.set_vexpand(true);
         if wayland {
@@ -257,6 +310,7 @@ fn ensure_layer(view: &webkit2gtk::WebView) {
                 .style_context()
                 .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
+        let fixed: gtk::Fixed = fixed.upcast();
         backdrop.add(&fixed);
         overlay.add(&backdrop);
 
