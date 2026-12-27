@@ -5,12 +5,15 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalSize, Window};
+use tauri::{AppHandle, LogicalSize, Manager, Monitor, PhysicalSize, WebviewWindow, Window};
 
 use crate::{AppState, EXITING, config, fullscreen};
 
 pub const MIN: LogicalSize<u32> = LogicalSize::new(780, 540);
 const DEFAULT: LogicalSize<u32> = LogicalSize::new(1240, 820);
+/// 工作区溢出时恢复尺寸要给桌面面板/顶栏留出的余量（逻辑像素）。
+/// Wayland 下 GDK 报的工作区是整块屏幕，不含面板。
+const RESTORE_MARGIN: u32 = 64;
 
 pub struct WindowSize {
     path: Option<PathBuf>,
@@ -57,15 +60,77 @@ impl WindowSize {
     }
 }
 
+fn work_area(monitor: &Monitor) -> Option<LogicalSize<u32>> {
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area().size.to_logical::<u32>(scale);
+    (area.width > 0 && area.height > 0).then_some(area)
+}
+
+/// 保存的窗口尺寸超过当前显示器工作区时缩到工作区以内（保留面板余量）；放得下就不动用户尺寸。
+fn clamp_to_area(size: LogicalSize<u32>, area: LogicalSize<u32>) -> LogicalSize<u32> {
+    if size.width <= area.width && size.height <= area.height {
+        return size;
+    }
+    let margin = RESTORE_MARGIN.min(area.width / 8).min(area.height / 8);
+    let max_width = area
+        .width
+        .saturating_sub(margin)
+        .max(MIN.width.min(area.width));
+    let max_height = area
+        .height
+        .saturating_sub(margin)
+        .max(MIN.height.min(area.height));
+    LogicalSize::new(size.width.min(max_width), size.height.min(max_height))
+}
+
+fn console_area(app: &AppHandle) -> Option<LogicalSize<u32>> {
+    let monitor = app.primary_monitor().ok().flatten().or_else(|| {
+        app.available_monitors().ok().and_then(|monitors| {
+            monitors.into_iter().max_by_key(|monitor| {
+                work_area(monitor)
+                    .map(|area| u64::from(area.width) * u64::from(area.height))
+                    .unwrap_or(0)
+            })
+        })
+    })?;
+    work_area(&monitor)
+}
+
 /// 第一次建窗才读文件。关掉后马上重开时，后台可能还没写完，以内存里的值为准。
 pub fn initial(app: &AppHandle) -> LogicalSize<f64> {
     let state = app.state::<AppState>();
     let size = state.console_size.get_or_init(|| {
-        Mutex::new(WindowSize::load(
-            crate::user_file(app, "window-size.json").ok(),
-        ))
+        let mut window = WindowSize::load(crate::user_file(app, "window-size.json").ok());
+        if let Some(area) = console_area(app) {
+            window.current = clamp_to_area(window.current, area);
+        }
+        Mutex::new(window)
     });
     size.lock().unwrap().current.cast()
+}
+
+/// Wayland 上 Tauri 的 primary_monitor 可能是 None，prevent_overflow / center 不会执行；
+/// 窗口建好后再按它实际所在显示器的工作区检查一次。
+pub fn fit(window: &WebviewWindow) {
+    let Some(area) = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .and_then(|monitor| work_area(&monitor))
+    else {
+        return;
+    };
+    let Ok(scale) = window.scale_factor() else {
+        return;
+    };
+    let Ok(size) = window.inner_size() else {
+        return;
+    };
+    let size = size.to_logical::<u32>(scale);
+    let fitted = clamp_to_area(size, area);
+    if fitted != size {
+        let _ = window.set_size(fitted);
+    }
 }
 
 /// 拖动边框期间只更新内存。最大化和全屏的尺寸不是用户调的，最小化时甚至可能是 0。
@@ -121,5 +186,26 @@ mod tests {
             assert_eq!(WindowSize::load(Some(path.clone())).current, DEFAULT);
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn restored_window_fits_the_work_area() {
+        let full_hd = LogicalSize::new(1728, 1080);
+        assert_eq!(
+            clamp_to_area(LogicalSize::new(1427, 1138), full_hd),
+            LogicalSize::new(1427, 1016)
+        );
+        assert_eq!(
+            clamp_to_area(LogicalSize::new(1600, 1000), full_hd),
+            LogicalSize::new(1600, 1000)
+        );
+        assert_eq!(
+            clamp_to_area(LogicalSize::new(2000, 1200), full_hd),
+            LogicalSize::new(1664, 1016)
+        );
+        assert_eq!(
+            clamp_to_area(LogicalSize::new(1240, 820), LogicalSize::new(800, 600)),
+            LogicalSize::new(780, 540)
+        );
     }
 }

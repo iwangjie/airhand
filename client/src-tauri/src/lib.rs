@@ -403,6 +403,7 @@ fn show_console_window(app: &AppHandle) {
                 }
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 metal::clear_webview_background(&w);
+                window_size::fit(&w);
                 #[cfg(windows)]
                 let _ = w.show();
                 let _ = w.set_focus();
